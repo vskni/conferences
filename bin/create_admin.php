@@ -15,38 +15,56 @@ $pdo = new PDO($dsn, $config['username'], $config['password'], [
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
 ]);
 
-$roleQuery = $pdo->prepare("SELECT id FROM roles WHERE name = 'admin'");
+$roleQuery = $pdo->prepare(
+    "SELECT id FROM roles WHERE name = 'admin'"
+);
 $roleQuery->execute();
 $adminRoleId = $roleQuery->fetchColumn();
 
 if (!$adminRoleId) {
-    throw new RuntimeException('Роль admin не найдена. Сначала выполните seed.sql.');
+    throw new RuntimeException(
+        'Роль admin не найдена. Сначала выполните seed.sql.'
+    );
 }
 
 $login = 'Conf2027';
+$passwordHash = password_hash('Demo77', PASSWORD_DEFAULT);
 
-$check = $pdo->prepare('SELECT id FROM users WHERE login = ?');
-$check->execute([$login]);
-
-if ($check->fetch()) {
-    echo "Администратор {$login} уже существует. Дубликат не создан.\n";
-    exit(0);
-}
-
-$passwordHash = password_hash(bin2hex(random_bytes(12)), PASSWORD_DEFAULT);
-
-$insert = $pdo->prepare(
-    'INSERT INTO users (login, password_hash, full_name, phone, email, role_id)
-     VALUES (?, ?, ?, ?, ?, ?)'
+$check = $pdo->prepare(
+    'SELECT id FROM users WHERE login = ?'
 );
+$check->execute([$login]);
+$adminId = $check->fetchColumn();
 
-$insert->execute([
-    $login,
-    $passwordHash,
-    'Администратор портала',
-    '+70000000000',
-    'admin@example.com',
-    $adminRoleId,
-]);
+if ($adminId) {
+    $update = $pdo->prepare(
+        'UPDATE users
+         SET password_hash = ?, role_id = ?
+         WHERE id = ?'
+    );
 
-echo "Администратор {$login} успешно создан.\n";
+    $update->execute([
+        $passwordHash,
+        $adminRoleId,
+        $adminId
+    ]);
+
+    echo "Администратор {$login} уже существует. Данные обновлены.\n";
+} else {
+    $insert = $pdo->prepare(
+        'INSERT INTO users
+         (login, password_hash, full_name, phone, email, role_id)
+         VALUES (?, ?, ?, ?, ?, ?)'
+    );
+
+    $insert->execute([
+        $login,
+        $passwordHash,
+        'Администратор портала',
+        '+70000000000',
+        'admin@example.com',
+        $adminRoleId
+    ]);
+
+    echo "Администратор {$login} успешно создан.\n";
+}
